@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>ZERFEXX: LIGHT WARS</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#07111f;color:#eef7ff;font:15px system-ui;overflow:hidden}#game{position:fixed;inset:0}canvas{display:block}
+#menu{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 50% 30%,#193d60,#07111f 70%);z-index:4;padding:20px}
+.panel{width:min(420px,100%);padding:24px;border:1px solid #3be5ff66;border-radius:22px;background:#0b1a2bea;box-shadow:0 0 55px #00cfff22}
+h1{font-size:clamp(30px,8vw,48px);margin:0;color:#54edff;letter-spacing:3px}p{color:#b7cadd}.field,button,select{width:100%;padding:13px;margin:6px 0;border-radius:12px;border:1px solid #31536a;background:#10283b;color:white;font:inherit}
+button{background:#00bdd5;color:#06121a;font-weight:900;border:0;cursor:pointer}.secondary{background:#20394d;color:white}.row{display:flex;gap:8px}.row>*{flex:1}
+#hud{position:fixed;top:12px;left:12px;right:12px;display:none;justify-content:space-between;pointer-events:none;text-shadow:0 2px 5px #000;font-weight:bold}
+#controls{position:fixed;bottom:20px;left:15px;right:15px;display:none;justify-content:space-between;align-items:end;pointer-events:none}
+.pad{width:116px;height:116px;border:2px solid #8befff88;border-radius:50%;background:#09253c77;pointer-events:auto;touch-action:none;position:relative}
+#stick{position:absolute;width:44px;height:44px;border-radius:50%;background:#57eaff;left:34px;top:34px}
+.actions{display:flex;gap:10px;pointer-events:auto}.actions button{width:68px;height:68px;border-radius:50%;padding:4px}
+#notice{position:fixed;bottom:150px;left:0;right:0;text-align:center;color:#fff;z-index:5;text-shadow:0 2px 5px #000}
+#leader{position:fixed;right:12px;top:55px;background:#071827bb;padding:8px 12px;border-radius:10px;font-size:12px;display:none}
+@media(min-width:800px){#controls{opacity:.45}.pad{width:90px;height:90px}#stick{left:23px;top:23px}}
+</style></head><body>
+<div id="game"></div><div id="hud"><span id="roomlabel">ROOM</span><span id="stats">HP 100 | SCORE 0</span></div><div id="leader"></div><div id="notice"></div>
+<div id="menu"><div class="panel"><h1>ZERFEXX</h1><div style="color:#ffcf57;font-weight:800;letter-spacing:4px">LIGHT WARS</div><p>Enter an arena. Invite friends with your room code. Neon energy arena combat.</p>
+<input id="name" class="field" maxlength="16" placeholder="Your player name" value="Player">
+<select id="mode"><option value="FFA">Free For All</option><option value="TDM">Team Deathmatch</option><option value="PRACTICE">Practice Room</option></select>
+<button id="create">CREATE PRIVATE ROOM</button><div class="row"><input id="code" class="field" placeholder="ROOM CODE"><button id="join" class="secondary">JOIN</button></div><button id="match" class="secondary">QUICK MATCH</button><p style="font-size:12px">Controls: WASD / arrows to move, mouse to aim, click to fire. On mobile use the joystick and FIRE button.</p></div></div>
+<div id="controls"><div class="pad" id="pad"><div id="stick"></div></div><div class="actions"><button id="jump" class="secondary">JUMP</button><button id="fire">FIRE</button></div></div>
+<script src="/socket.io/socket.io.js"></script><script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const socket=io();const scene=new THREE.Scene();scene.background=new THREE.Color(0x071525);scene.fog=new THREE.Fog(0x071525,24,65);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,100);const renderer=new THREE.WebGLRenderer({antialias:false});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=false;document.querySelector('#game').appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0x9beaff,0x17243c,2));const light=new THREE.DirectionalLight(0xffffff,2);light.position.set(5,12,4);scene.add(light);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(60,60),new THREE.MeshStandardMaterial({color:0x17283c,roughness:.9}));floor.rotation.x=-Math.PI/2;floor.position.y=-.1;scene.add(floor);
+const grid=new THREE.GridHelper(60,30,0x00d9ff,0x24465d);grid.position.y=.01;scene.add(grid);
+const walls=[];function box(x,y,z,sx,sy,sz,color,em=0){const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:em}));m.position.set(x,y,z);scene.add(m);return m}
+for(let i=0;i<18;i++){let a=i*Math.PI/9;let x=Math.sin(a)*24,z=Math.cos(a)*24;box(x,2,z,2,4,2,0x12344a);box(x,4.1,z,2.1,.12,2.1,0x00cfff,.8)}
+for(let i=0;i<12;i++){let x=(Math.random()-.5)*34,z=(Math.random()-.5)*34;if(Math.abs(x)+Math.abs(z)<10)continue;box(x,.8,z,2,1.6,2,0x25445d);box(x,1.65,z,2.05,.08,2.05,0xff35ce,.7)}
+const mat=(c)=>new THREE.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:.18});
+const me=new THREE.Group();const body=new THREE.Mesh(new THREE.CapsuleGeometry(.48,.9,4,8),mat(0x13d9ff));body.position.y=1;me.add(body);const visor=new THREE.Mesh(new THREE.SphereGeometry(.3,10,8),mat(0xb5faff));visor.position.set(0,1.55,-.22);me.add(visor);scene.add(me);
+const players=new Map();let myId=null,room='',hp=100,score=0,keys={},yaw=0,pitch=0,move={x:0,z:0},lastShot=0;
+function makePlayer(p){let g=new THREE.Group();let b=new THREE.Mesh(new THREE.CapsuleGeometry(.45,.9,4,8),mat(p.team?0xff55b8:0x46aaff));b.position.y=1;g.add(b);let v=new THREE.Mesh(new THREE.SphereGeometry(.28,10,8),mat(0xffffff));v.position.set(0,1.5,-.2);g.add(v);scene.add(g);players.set(p.id,{group:g,name:p.name,score:p.score||0});return players.get(p.id)}
+function sync(list){const seen=new Set();for(const p of list){if(p.id===myId){me.position.set(p.x,0,p.z);score=p.score;continue}seen.add(p.id);let o=players.get(p.id)||makePlayer(p);o.group.position.set(p.x,0,p.z);o.group.rotation.y=p.yaw;o.name=p.name;o.score=p.score}for(const [id,o] of players)if(!seen.has(id)){scene.remove(o.group);players.delete(id)}document.querySelector('#stats').textContent=`HP ${hp} | SCORE ${score}`;document.querySelector('#leader').style.display='block';document.querySelector('#leader').innerHTML='<b>PLAYERS</b><br>'+list.slice().sort((a,b)=>b.score-a.score).map(p=>`${p.name}: ${p.score}`).join('<br>')}
+socket.on('joined',d=>{myId=d.you;room=d.code;sync(d.players);document.querySelector('#menu').style.display='none';document.querySelector('#hud').style.display='flex';document.querySelector('#controls').style.display='flex';document.querySelector('#roomlabel').textContent='ROOM '+room;notify('Share room code '+room+' with friends')});
+socket.on('state',d=>sync(d.players));socket.on('playerMoved',p=>{let o=players.get(p.id);if(o){o.group.position.set(p.x,0,p.z);o.group.rotation.y=p.yaw}});
+socket.on('hit',d=>{if(d.id===myId){hp=d.hp;document.querySelector('#stats').textContent=`HP ${hp} | SCORE ${score}`}});socket.on('respawn',d=>{if(d.id===myId){hp=100;me.position.set(d.x,0,d.z)}});
+socket.on('notice',notify);
+function notify(s){let n=document.querySelector('#notice');n.textContent=s;setTimeout(()=>{if(n.textContent===s)n.textContent=''},3500)}
+const name=()=>document.querySelector('#name').value||'Player';
+document.querySelector('#create').onclick=()=>socket.emit('createRoom',{name:name(),mode:document.querySelector('#mode').value});
+document.querySelector('#join').onclick=()=>socket.emit('joinRoom',{name:name(),code:document.querySelector('#code').value});
+document.querySelector('#match').onclick=()=>socket.emit('findMatch',{name:name()});
+function shoot(){if(!room||Date.now()-lastShot<350)return;lastShot=Date.now();let nearest=null,dist=10;for(const [id,o] of players){let d=o.group.position.distanceTo(me.position);if(d<dist){dist=d;nearest=id}}if(nearest)socket.emit('shoot',{target:nearest});else notify('No rival in energy range')}
+document.querySelector('#fire').onclick=shoot;document.querySelector('#jump').onclick=()=>{me.position.y=.7;setTimeout(()=>me.position.y=0,280)};
+let pointer=false;renderer.domElement.addEventListener('click',()=>{if(room)shoot()});
+document.addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);document.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+let pad=document.querySelector('#pad'),stick=document.querySelector('#stick'),pid=null;
+pad.addEventListener('pointerdown',e=>{pid=e.pointerId;pad.setPointerCapture(pid);updatePad(e)});
+pad.addEventListener('pointermove',e=>{if(pid===e.pointerId)updatePad(e)});
+function updatePad(e){let r=pad.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,z=e.clientY-r.top-r.height/2,l=Math.hypot(x,z),k=Math.min(1,43/(l||1));move={x:x*k/43,z:z*k/43};stick.style.transform=`translate(${move.x*38}px,${move.z*38}px)`}
+function resetPad(){pid=null;move={x:0,z:0};stick.style.transform=''}
+pad.addEventListener('pointerup',resetPad);pad.addEventListener('pointercancel',resetPad);
+let last=performance.now(),send=0;
+function animate(t){requestAnimationFrame(animate);let dt=Math.min(.04,(t-last)/1000);last=t;
+let f=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0)-move.z;let s=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+move.x;
+let v=new THREE.Vector3(s,0,-f);if(v.length()>1)v.normalize();me.position.add(v.multiplyScalar(8*dt));me.position.x=THREE.MathUtils.clamp(me.position.x,-22,22);me.position.z=THREE.MathUtils.clamp(me.position.z,-22,22);
+if(v.lengthSq()>.01)me.rotation.y=Math.atan2(v.x,-v.z);
+camera.position.lerp(new THREE.Vector3(me.position.x,7,me.position.z+9),.09);camera.lookAt(me.position.x,1,me.position.z);
+if(room&&t-send>70){send=t;socket.emit('move',{x:me.position.x,z:me.position.z,yaw:me.rotation.y})}
+renderer.render(scene,camera)}
+requestAnimationFrame(animate);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script></body></html>
